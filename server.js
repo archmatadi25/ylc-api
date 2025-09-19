@@ -5,21 +5,30 @@ import nodemailer from 'nodemailer';
 const app = express();
 
 // ----- CORS -----
-// Allow localhost during dev; set FRONTEND_ORIGIN in Render for prod, e.g.
-// FRONTEND_ORIGIN=https://your-netlify-site.netlify.app
 const allowed = new Set([
-  'http://localhost:5500',            // VS Code Live Server
+  // Dev (VS Code Live Server)
+  'http://localhost:5500',
   'http://127.0.0.1:5500',
-  process.env.FRONTEND_ORIGIN || ''   // your production site
+
+  // Production (your real domains)
+  'https://yourlibertyconsulting.com',
+  'https://www.yourlibertyconsulting.com',
+
+  // Netlify subdomain (optional, for testing)
+  'https://startling-pasca-7d2dd0.netlify.app',
+
+  // Optional environment override
+  process.env.FRONTEND_ORIGIN || ''
 ].filter(Boolean));
 
 app.use(cors({
   origin: (origin, cb) => {
-    // allow same-origin/non-browser requests (e.g., curl, Render health checks)
-    if (!origin || allowed.has(origin)) return cb(null, true);
-    return cb(new Error('Not allowed by CORS'));
+    if (!origin) return cb(null, true); // allow curl / same-origin
+    if (allowed.has(origin)) return cb(null, true);
+    return cb(new Error('Not allowed by CORS: ' + origin));
   },
   methods: ['POST', 'OPTIONS', 'GET'],
+  allowedHeaders: ['Content-Type']
 }));
 
 app.use(express.json());
@@ -31,15 +40,14 @@ app.get('/api/health', (req, res) => res.json({ ok: true }));
 const transporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST,
   port: Number(process.env.SMTP_PORT) || 587,
-  secure: false, // set to true if you switch to port 465
+  secure: false, // true if using port 465
   auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
 });
 
-// Optional: verify SMTP at startup (helpful in Render logs)
-// transporter.verify().then(()=>console.log('SMTP ready')).catch(err=>console.error('SMTP error', err));
+// Preflight for CORS
+app.options('/api/lead', (req, res) => res.sendStatus(204));
 
-app.options('/api/lead', (req, res) => res.sendStatus(204)); // CORS preflight
-
+// ----- Lead submission -----
 app.post('/api/lead', async (req, res) => {
   try {
     const { name, email, phone, service, date, time, message } = req.body || {};
@@ -104,5 +112,6 @@ easyvisa2liberia@gmail.com
   }
 });
 
+// ----- Start server -----
 const PORT = process.env.PORT || 3001;
 app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
