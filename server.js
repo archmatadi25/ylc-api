@@ -4,31 +4,34 @@ import nodemailer from 'nodemailer';
 
 const app = express();
 
-// ----- CORS -----
-const allowed = new Set([
-  // Dev (VS Code Live Server)
+// ----- CORS (locked by env) -----
+const isProd = process.env.NODE_ENV === 'production';
+
+// Comma-separated origins, e.g.
+// FRONTEND_ORIGINS="https://yourlibertyconsulting.com, https://www.yourlibertyconsulting.com"
+const prodOrigins = (process.env.FRONTEND_ORIGINS || '')
+  .split(',')
+  .map(s => s.trim())
+  .filter(Boolean);
+
+// Allow localhost only outside production for dev testing
+const devOrigins = [
   'http://localhost:5500',
-  'http://127.0.0.1:5500',
+  'http://127.0.0.1:5500'
+];
 
-  // Production (your real domains)
-  'https://yourlibertyconsulting.com',
-  'https://www.yourlibertyconsulting.com',
-
-  // Netlify subdomain (optional, for testing)
-  'https://startling-pasca-7d2dd0.netlify.app',
-
-  // Optional environment override
-  process.env.FRONTEND_ORIGIN || ''
-].filter(Boolean));
+const allowedOrigins = new Set(isProd ? prodOrigins : [...prodOrigins, ...devOrigins]);
 
 app.use(cors({
-  origin: (origin, cb) => {
-    if (!origin) return cb(null, true); // allow curl / same-origin
-    if (allowed.has(origin)) return cb(null, true);
+  origin(origin, cb) {
+    // allow non-browser/no-Origin requests (curl, health checks, server-to-server)
+    if (!origin) return cb(null, true);
+    if (allowedOrigins.has(origin)) return cb(null, true);
     return cb(new Error('Not allowed by CORS: ' + origin));
   },
   methods: ['POST', 'OPTIONS', 'GET'],
-  allowedHeaders: ['Content-Type']
+  allowedHeaders: ['Content-Type'],
+  maxAge: 86400 // cache preflight for 1 day
 }));
 
 app.use(express.json());
